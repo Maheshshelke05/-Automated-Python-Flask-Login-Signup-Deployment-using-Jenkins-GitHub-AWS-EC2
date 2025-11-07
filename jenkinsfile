@@ -1,0 +1,49 @@
+pipeline {
+    agent any
+
+    environment {
+        SSH_CRED = 'jenkinskey'
+        SERVER_IP = '172.31.15.241'
+        REMOTE_USER = 'ubuntu'
+        APP_DIR = '/home/ubuntu/pythonapp'
+    }
+
+    stages {
+        stage('Clone Repo') {
+            steps {
+                git url: 'https://github.com/Maheshshelke05/pythonapp.git', branch: 'master'
+            }
+        }
+
+        stage('Deploy to Server') {
+            steps {
+                sshagent(credentials: ["${SSH_CRED}"]) {
+                    sh '''
+                        ssh -o StrictHostKeyChecking=no ${REMOTE_USER}@${SERVER_IP} "mkdir -p ${APP_DIR}"
+                        scp -r Dockerfile README.md app.py requirements.txt test ${REMOTE_USER}@${SERVER_IP}:${APP_DIR}/
+                    '''
+                }
+            }
+        }
+
+        stage('Install & Run App') {
+            steps {
+                sshagent(["${SSH_CRED}"]) {
+                    sh """
+                        ssh -o StrictHostKeyChecking=no ${REMOTE_USER}@${SERVER_IP} '
+                            sudo apt update &&
+                            sudo apt install -y python3-venv python3-pip &&
+                            cd ${APP_DIR} &&
+                            python3 -m venv venv &&
+                            source venv/bin/activate &&
+                            pip install --upgrade pip &&
+                            pip install -r requirements.txt &&
+                            nohup python3 app.py --host=0.0.0.0 > app.log 2>&1 &
+                            exit 0
+                        '
+                    """
+                }
+            }
+        }
+    }
+}
